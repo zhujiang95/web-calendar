@@ -1,0 +1,8 @@
+年度计划日历 (web-calendar)
+Copyright (c) 2026 zhujiang95
+
+MIT License
+
+本应用为纯本地应用：不收集、不上传任何用户数据。
+所有日历记录保存在访问设备的浏览器 localStorage 中，
+应用服务的日志仅保存在 NAS 本地应用数据目录内。
