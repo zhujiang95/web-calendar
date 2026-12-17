@@ -178,7 +178,8 @@ function bindEvents() {
   });
 
   // 备份导出 / 导入 / 打印 PDF
-  document.getElementById('exportBtn').addEventListener('click', () => Store.export());
+  document.getElementById('exportBtn').addEventListener('click',
+    () => Store.export({ period: Period.settings, birthday: Birthday.list })); // 备份含全部共享数据
   document.getElementById('printBtn').addEventListener('click', exportYearPdf);
   const fileInput = document.getElementById('importFile');
   document.getElementById('importBtn').addEventListener('click', () => fileInput.click());
@@ -229,11 +230,14 @@ function syncViewSwitch() {
 
 // ===== 启动 =====
 Store.init();
+Cloud.onChange = refresh; // 多端共享：服务器任一分区数据更新时重渲染
+Cloud.init();
 Period.init();
 Birthday.init();
 bindModalEvents();
 bindPeriodModal();
 bindBirthdayModal();
+bindSyncModal();
 bindEvents();
 
 // 填充年份下拉框（2023-2123 固定 100 年），选项带干支年+生肖，如"2026（丙午年<马>）"

@@ -234,3 +234,49 @@ function renderBirthdayList() {
       `<span class="e-ops"><button class="b-del" title="删除">✕</button></span></div>`;
   }).join('');
 }
+
+// ===== 数据同步设置弹窗 =====
+function bindSyncModal() {
+  const mask = document.getElementById('syncMask');
+  const ipt = document.getElementById('syncServer');
+  const status = document.getElementById('syncStatus');
+
+  const showStatus = () => {
+    if (Cloud.state.on) {
+      // 同源托管（NAS 网页版地址留空走相对路径）也算已连接
+      status.textContent = '当前：已连接 ' + (Cloud.getServer() ? Cloud.getServer() : '（同源数据服务）') + '，正常同步中';
+    } else if (!Cloud.getServer()) {
+      status.textContent = '当前：本机模式（数据仅保存在此设备）';
+    } else {
+      status.textContent = '当前：' + Cloud.getServer() + '（尚未连通，将自动重试）';
+    }
+  };
+
+  document.getElementById('syncBtn').addEventListener('click', () => {
+    ipt.value = Cloud.getServer();
+    showStatus();
+    mask.hidden = false;
+  });
+  document.getElementById('syncClose').addEventListener('click', () => { mask.hidden = true; });
+  mask.addEventListener('click', e => {
+    if (e.target === mask) mask.hidden = true;
+  });
+
+  document.getElementById('syncSave').addEventListener('click', () => {
+    Cloud.setServer(ipt.value);
+    mask.hidden = true;
+    refresh();
+    alert(Cloud.getServer()
+      ? '服务器地址已保存，开始与 ' + Cloud.getServer() + ' 同步。\n服务器较新的数据会覆盖本机，本机较新的修改会自动上传。'
+      : '已切换为本机模式，数据仅保存在此设备。');
+  });
+
+  document.getElementById('syncTest').addEventListener('click', () => {
+    status.textContent = '正在连接…';
+    Cloud.test().then(res => {
+      status.textContent = res.ok
+        ? ('✓ 连接成功' + (res.ts ? '，服务器已有数据' : '（服务器暂无数据）'))
+        : ('✕ 连接失败：' + res.err);
+    });
+  });
+}

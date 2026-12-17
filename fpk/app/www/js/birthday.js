@@ -5,7 +5,10 @@
 
 const Birthday = {
   KEY: 'calendar-birthday-v1',
+  META_KEY: 'calendar-birthday-meta-v1',
   list: [],
+  // 数据版本：与 Cloud 多端共享同步使用；dirty 表示有未同步到服务器的本地改动
+  meta: { ver: '', ts: 0, dirty: false },
   yearCache: {}, // { '2026': { 'MM-DD': ['姓名', ...] } }
 
   MONTH_NAMES: ['正月', '二月', '三月', '四月', '五月', '六月',
@@ -20,11 +23,31 @@ const Birthday = {
     } catch (e) {
       this.list = [];
     }
+    this.meta = Store.readMeta(this.META_KEY);
   },
 
   save() {
     localStorage.setItem(this.KEY, JSON.stringify(this.list));
     this.yearCache = {}; // 数据变更后清空年份缓存
+    this.bump();
+  },
+
+  bump() {
+    this.meta = Store.newMeta();
+    this.meta.dirty = true; // 标记有未同步改动，推送成功后由 Cloud 清除
+    localStorage.setItem(this.META_KEY, JSON.stringify(this.meta));
+    Cloud.pushSoon();
+  },
+
+  // 采用服务器数据（远端 seq 前进且本地无未同步改动时由 Cloud 调用，
+  // 置 dirty=false 表示与服务器一致，不再触发推送避免回环）
+  adopt(data, ts) {
+    if (!Array.isArray(data)) return;
+    this.list = data.filter(b => b && typeof b === 'object');
+    this.meta = { ver: '', ts: ts, dirty: false };
+    localStorage.setItem(this.KEY, JSON.stringify(this.list));
+    localStorage.setItem(this.META_KEY, JSON.stringify(this.meta));
+    this.yearCache = {};
   },
 
   add(name, solar, lunar) {
@@ -125,3 +148,15 @@ const Birthday = {
     return names ? names.join('、') : null;
   }
 };
+
+// 共享分区注册：生日列表（多端同一份，家人共用）
+Cloud.register('birthday', {
+  read: () => ({ ver: Birthday.meta.ver, ts: Birthday.meta.ts, data: Birthday.list }),
+  write: (data, ts) => Birthday.adopt(data, ts),
+  isDirty: () => Birthday.meta.dirty === true,
+  setDirty: v => {
+    Birthday.meta.dirty = !!v;
+    localStorage.setItem(Birthday.META_KEY, JSON.stringify(Birthday.meta));
+  },
+  isEmpty: d => !Array.isArray(d) || d.length === 0
+});

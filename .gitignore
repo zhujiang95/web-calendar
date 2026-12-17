@@ -7,3 +7,8 @@ dist/
 
 # 签名密钥
 *.keystore
+
+# 本地临时产物
+index.html.zip
+.trae-html-share-packages/
+docker-data/

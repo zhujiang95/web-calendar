@@ -1,5 +1,5 @@
 #!/bin/bash
-# 年度计划日历 启停控制：以 python3 http.server 托管静态页面
+# 年度计划日历 启停控制：以 server.py 托管静态页面 + /api/data 共享数据接口
 APPDEST="${TRIM_APPDEST:-/var/apps/web-calendar/target}"
 PKGVAR="${TRIM_PKGVAR:-/var/apps/web-calendar/var}"
 WWWDIR="$APPDEST/www"
@@ -39,7 +39,7 @@ start_server() {
     echo "端口 $PORT 已被其他程序占用" > "${TRIM_TEMP_LOGFILE:-/dev/null}"
     exit 1
   fi
-  nohup "$PY" -m http.server "$PORT" --bind 0.0.0.0 --directory "$WWWDIR" >>"$LOG_FILE" 2>&1 &
+  nohup "$PY" "$APPDEST/server.py" >>"$LOG_FILE" 2>&1 &
   echo $! > "$PID_FILE"
   sleep 1
   if ! is_running; then

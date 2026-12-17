@@ -33,9 +33,9 @@ function dayCellHtml(y, m, d, size) {
   const notes = Store.getDay(ds);
   let inner = '';
   if (size === 'sm') {
-    // 年视图：紧凑格子，最多显示 2 条摘要
-    const lines = notes.slice(0, 2).map(n => escapeHtml(n.text)).join('<br>');
-    const more = notes.length > 2 ? `<span class="more">+${notes.length - 2}</span>` : '';
+    // 年视图：紧凑格子，最多显示 4 条摘要
+    const lines = notes.slice(0, 4).map(n => escapeHtml(n.text)).join('<br>');
+    const more = notes.length > 4 ? `<span class="more">+${notes.length - 4}</span>` : '';
     inner = `<div class="note">${lines}${more}</div>`;
   } else {
     // 月视图：显示全部摘要

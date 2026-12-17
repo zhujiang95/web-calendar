@@ -9,6 +9,7 @@
   <application
       android:label="年度计划日历"
       android:icon="@mipmap/ic_launcher"
+      android:usesCleartextTraffic="true"
       android:supportsRtl="true">
     <activity android:name=".MainActivity" android:exported="true">
       <intent-filter>

@@ -58,7 +58,7 @@ if (-not $Produced) { $Produced = Get-ChildItem $Root -Filter *.fpk | Sort-Objec
 if (-not $Produced) { throw "fpk not found after build" }
 
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
-$Target = Join-Path $Dist 'web-calendar_v1.2.0.fpk'
+$Target = Join-Path $Dist 'web-calendar_v1.2.3.fpk'
 Move-Item $Produced.FullName $Target -Force
 Write-Host "=== Build done ==="
 Get-Item $Target | Select-Object FullName, Length
