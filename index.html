@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>年度计划日历</title>
-  <link rel="stylesheet" href="css/style.css?v=20261216d">
+  <link rel="stylesheet" href="css/style.css?v=20261218a">
 </head>
 <body>
   <header class="toolbar">
@@ -39,6 +39,11 @@
 
   <div id="dataVer" class="data-ver" title="当前数据版本（每次修改自动更新）"></div>
 
+  <!-- 照片放大查看 -->
+  <div class="photo-mask" id="photoMask" hidden>
+    <img id="photoBig" alt="照片放大查看">
+  </div>
+
   <!-- 记录编辑弹窗 -->
   <div class="modal-mask" id="modalMask" hidden>
     <div class="modal">
@@ -49,9 +54,12 @@
       <div class="modal-body">
         <div id="yiJi" class="yi-ji"></div>
         <div id="entryList"></div>
+        <div id="photoDraft" class="photo-draft" hidden></div>
         <div class="entry-add">
+          <button id="entryPhotoBtn" title="添加照片（每天最多5张）">📷</button>
           <input id="entryInput" placeholder="记录当天的事情，回车或点击添加">
           <button id="entryAddBtn">添加</button>
+          <input type="file" id="entryPhotoFile" accept="image/*" multiple class="sr-file">
         </div>
       </div>
     </div>
@@ -138,17 +146,17 @@
     </div>
   </div>
 
-  <script src="js/lib/lunar.js?v=20261216d"></script>
-  <script src="js/lib/html2canvas.min.js?v=20261216d"></script>
-  <script src="js/lib/jspdf.umd.min.js?v=20261216d"></script>
-  <script src="js/holiday-data.js?v=20261216d"></script>
-  <script src="js/storage.js?v=20261216d"></script>
-  <script src="js/period.js?v=20261216d"></script>
-  <script src="js/lunar.js?v=20261216d"></script>
-  <script src="js/view.js?v=20261216d"></script>
-  <script src="js/birthday.js?v=20261216d"></script>
-  <script src="js/modal.js?v=20261216d"></script>
-  <script src="js/pdf.js?v=20261216d"></script>
-  <script src="js/app.js?v=20261216d"></script>
+  <script src="js/lib/lunar.js?v=20261218a"></script>
+  <script src="js/lib/html2canvas.min.js?v=20261218a"></script>
+  <script src="js/lib/jspdf.umd.min.js?v=20261218a"></script>
+  <script src="js/holiday-data.js?v=20261218a"></script>
+  <script src="js/storage.js?v=20261218a"></script>
+  <script src="js/period.js?v=20261218a"></script>
+  <script src="js/lunar.js?v=20261218a"></script>
+  <script src="js/view.js?v=20261218a"></script>
+  <script src="js/birthday.js?v=20261218a"></script>
+  <script src="js/modal.js?v=20261218a"></script>
+  <script src="js/pdf.js?v=20261218a"></script>
+  <script src="js/app.js?v=20261218a"></script>
 </body>
 </html>

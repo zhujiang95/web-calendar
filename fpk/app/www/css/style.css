@@ -425,6 +425,81 @@ button:hover { background: #f0ece0; }
   border: 1px solid var(--border);
   border-radius: 4px;
 }
+#entryPhotoBtn { flex: none; font-size: 15px; padding: 0 10px; }
+/* file input 移出屏幕（保留可访问性与快照可见性，勿用 display:none） */
+.sr-file {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 10px;
+  height: 10px;
+}
+
+/* ===== 事项照片（参考 mini-family：压缩 dataURL 随数据存储） ===== */
+.entry-item { flex-wrap: wrap; }
+.e-photos,
+.photo-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.e-photos {
+  width: 100%;
+  padding: 2px 0 2px 26px;
+}
+.photo-draft { padding: 8px 2px 0; }
+.p-thumb {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  flex: none;
+}
+.p-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+  cursor: zoom-in;
+  display: block;
+}
+.p-del {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  font-size: 11px;
+  line-height: 18px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+}
+.p-del:hover { background: #c0392b; }
+.p-count { font-size: 12px; color: #999; }
+
+/* 照片放大查看（全屏浮层，点击任意处关闭；hidden 属性优先于 display:flex） */
+.photo-mask[hidden],
+.photo-draft[hidden] {
+  display: none;
+}
+.photo-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.82);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-out;
+}
+.photo-mask img {
+  max-width: 92vw;
+  max-height: 92vh;
+  border-radius: 4px;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+}
 
 /* ===== 经期设置弹窗表单 ===== */
 .form-row {

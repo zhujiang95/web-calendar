@@ -1,6 +1,7 @@
 // ===== 日期弹窗：查看 / 添加 / 修改 / 删除当天记录 =====
 
 let modalDate = null; // 当前弹窗对应的日期字符串
+let pendingPhotos = []; // 新增事项待提交的照片草稿（dataURL，受每日上限约束）
 
 function openDayModal(ds) {
   modalDate = ds;
@@ -8,11 +9,77 @@ function openDayModal(ds) {
   const dt = new Date(y, m - 1, d);
   document.getElementById('modalDate').textContent =
     `${y}年${m}月${d}日 星期${WEEK_CN[dt.getDay()]} ${lunarDateLabel(y, m, d)}`;
+  pendingPhotos = [];
+  renderPhotoDraft();
   renderEntryList();
   renderYiJi(y, m, d);
   document.getElementById('entryInput').value = '';
   document.getElementById('modalMask').hidden = false;
   document.getElementById('entryInput').focus();
+}
+
+function closeDayModal() {
+  modalDate = null;
+  pendingPhotos = [];
+  renderPhotoDraft();
+  document.getElementById('modalMask').hidden = true;
+}
+
+// ===== 照片：压缩 + 草稿预览 + 放大查看 =====
+// 参考 mini-family：前端 canvas 压缩为 dataURL 直接随数据存储与同步。
+// 日历照片保留原比例（不裁方），长边缩到 480px、JPEG 质量 0.75，单张约 20~60KB。
+function compressPhoto(file, cb) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const w = img.naturalWidth, h = img.naturalHeight;
+      if (!w || !h) { alert('无法读取该图片'); return; }
+      const scale = Math.min(1, 480 / Math.max(w, h));
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * scale);
+      c.height = Math.round(h * scale);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; // 透明 PNG 转 JPEG 需垫白底
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      cb(c.toDataURL('image/jpeg', 0.75));
+    };
+    img.onerror = () => alert('照片解析失败，请换一张试试');
+    img.src = fr.result;
+  };
+  fr.onerror = () => alert('照片读取失败');
+  fr.readAsDataURL(file);
+}
+
+function renderPhotoDraft() {
+  const bar = document.getElementById('photoDraft');
+  if (!bar) return;
+  if (pendingPhotos.length === 0) {
+    bar.hidden = true;
+    bar.innerHTML = '';
+    return;
+  }
+  const used = Store.dayPhotoCount(modalDate) + pendingPhotos.length;
+  bar.hidden = false;
+  bar.innerHTML =
+    pendingPhotos.map((src, i) =>
+      `<span class="p-thumb"><img src="${src}" alt="待添加照片${i + 1}">` +
+      `<button class="p-del" data-draft-del="${i}" title="移除">✕</button></span>`).join('') +
+    `<span class="p-count">${pendingPhotos.length}张 · 今天${used}/${DAY_PHOTO_MAX}</span>`;
+}
+
+function openPhotoViewer(src) {
+  document.getElementById('photoBig').src = src;
+  document.getElementById('photoMask').hidden = false;
+}
+
+function bindPhotoViewer() {
+  const mask = document.getElementById('photoMask');
+  mask.addEventListener('click', () => {
+    mask.hidden = true;
+    setTimeout(() => { document.getElementById('photoBig').src = ''; }, 200);
+  });
 }
 
 // 黄历宜/忌（竖排，参考纸历样式）
@@ -31,11 +98,6 @@ function renderYiJi(y, m, d) {
     `<div class="yj-list ji-txt">${data.ji.join('　')}</div></div>`;
 }
 
-function closeDayModal() {
-  modalDate = null;
-  document.getElementById('modalMask').hidden = true;
-}
-
 function renderEntryList() {
   const listEl = document.getElementById('entryList');
   const notes = Store.getDay(modalDate);
@@ -43,14 +105,21 @@ function renderEntryList() {
     listEl.innerHTML = '<div class="entry-none">当天暂无记录</div>';
     return;
   }
-  listEl.innerHTML = notes.map((n, i) =>
-    `<div class="entry-item" data-id="${n.id}">` +
-    `<span class="e-idx">${i + 1}.</span>` +
-    `<span class="e-text">${escapeHtml(n.text)}</span>` +
-    `<span class="e-ops">` +
-    `<button class="e-edit" title="修改">✎</button>` +
-    `<button class="e-del" title="删除">✕</button>` +
-    `</span></div>`).join('');
+  listEl.innerHTML = notes.map((n, i) => {
+    const photos = n.photos || [];
+    const imgs = photos.map((src, k) =>
+      `<span class="p-thumb"><img src="${src}" data-view="${i}-${k}" alt="照片${k + 1}">` +
+      `<button class="p-del" data-photo-del="${i}-${k}" title="删除照片">✕</button></span>`).join('');
+    return `<div class="entry-item" data-id="${n.id}">` +
+      `<span class="e-idx">${i + 1}.</span>` +
+      `<span class="e-text">${escapeHtml(n.text)}</span>` +
+      `<span class="e-ops">` +
+      `<button class="e-edit" title="修改">✎</button>` +
+      `<button class="e-del" title="删除">✕</button>` +
+      `</span>` +
+      (photos.length ? `<span class="e-photos">${imgs}</span>` : '') +
+      `</div>`;
+  }).join('');
 }
 
 // ===== 弹窗事件绑定（只绑一次） =====
@@ -69,7 +138,9 @@ function bindModalEvents() {
   function addFromInput() {
     const text = input.value.trim();
     if (!text || !modalDate) return;
-    Store.addEntry(modalDate, text);
+    Store.addEntry(modalDate, text, pendingPhotos);
+    pendingPhotos = [];
+    renderPhotoDraft();
     input.value = '';
     renderEntryList();
     refresh();
@@ -79,18 +150,74 @@ function bindModalEvents() {
     if (e.key === 'Enter') addFromInput();
   });
 
+  // ===== 照片：选择文件 → 压缩 → 草稿预览（每日上限 DAY_PHOTO_MAX 张）=====
+  const fileIpt = document.getElementById('entryPhotoFile');
+  document.getElementById('entryPhotoBtn').addEventListener('click', () => {
+    fileIpt.click();
+  });
+  fileIpt.addEventListener('change', () => {
+    const files = Array.from(fileIpt.files || []);
+    // 立即清空：防重复 change 重复入草稿，同时允许再次选择同一文件
+    fileIpt.value = '';
+    if (files.length === 0 || !modalDate) return;
+    const remain = DAY_PHOTO_MAX - Store.dayPhotoCount(modalDate) - pendingPhotos.length;
+    if (remain <= 0) {
+      alert('每天最多 ' + DAY_PHOTO_MAX + ' 张照片，今天已满。可先删除部分照片再添加。');
+      return;
+    }
+    const take = files.slice(0, remain);
+    if (files.length > remain) {
+      alert('每天最多 ' + DAY_PHOTO_MAX + ' 张照片，本次只保留前 ' + remain + ' 张。');
+    }
+    const results = [];
+    let loaded = 0;
+    take.forEach((f, idx) => compressPhoto(f, url => {
+      results[idx] = url;
+      if (++loaded === take.length) {
+        pendingPhotos = pendingPhotos.concat(results);
+        renderPhotoDraft();
+      }
+    }));
+  });
+
   const listEl = document.getElementById('entryList');
 
-  // 删除
+  // 删除整条 / 删除单张照片 / 放大查看（事件委托）
   listEl.addEventListener('click', e => {
     const item = e.target.closest('.entry-item');
-    if (!item) return;
-    const id = item.dataset.id;
+    const id = item ? item.dataset.id : null;
+
     if (e.target.classList.contains('e-del')) {
       Store.removeEntry(modalDate, id);
       renderEntryList();
       refresh();
+      return;
     }
+
+    if (e.target.dataset.photoDel !== undefined) {
+      const [i, k] = e.target.dataset.photoDel.split('-').map(Number);
+      const entry = Store.getDay(modalDate)[i];
+      if (entry && entry.photos && entry.photos[k]) {
+        const remainPhotos = entry.photos.slice(0, k).concat(entry.photos.slice(k + 1));
+        Store.updateEntryPhotos(modalDate, entry.id, remainPhotos);
+        renderEntryList();
+        refresh();
+      }
+      return;
+    }
+
+    if (e.target.dataset.view !== undefined) {
+      const [i, k] = e.target.dataset.view.split('-').map(Number);
+      const entry = Store.getDay(modalDate)[i];
+      if (entry && entry.photos && entry.photos[k]) openPhotoViewer(entry.photos[k]);
+    }
+  });
+
+  // 草稿区：移除待提交照片
+  document.getElementById('photoDraft').addEventListener('click', e => {
+    if (e.target.dataset.draftDel === undefined) return;
+    pendingPhotos.splice(Number(e.target.dataset.draftDel), 1);
+    renderPhotoDraft();
   });
 
   // 修改：行内编辑，回车或失焦保存

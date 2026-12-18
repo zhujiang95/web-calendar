@@ -1,8 +1,17 @@
 // ===== 数据存储层：localStorage + 数据版本号 + 备份导出/导入 + 多端共享同步引擎 =====
+const DAY_PHOTO_MAX = 5; // 每个日期最多存储的照片数（当天所有事项合计）
+
+// 过滤照片数组：仅接受 data:image/ 开头的 dataURL（压缩后的 JPEG），并按剩余额度截断
+function sanitizePhotos(photos, remain) {
+  if (!Array.isArray(photos)) return [];
+  const ok = photos.filter(x => typeof x === 'string' && x.indexOf('data:image/') === 0);
+  return ok.slice(0, Math.max(0, remain));
+}
+
 const Store = {
   KEY: 'calendar-notes-v1',
   META_KEY: 'calendar-meta-v1',
-  // 数据结构：{ 'YYYY-MM-DD': [ { id, text } ] }
+  // 数据结构：{ 'YYYY-MM-DD': [ { id, text, photos: [dataURL] } ] }（photos 可选）
   data: {},
   // 数据版本：每次增删改都会刷新；dirty 表示有未同步到服务器的本地改动
   meta: { ver: '', ts: 0, dirty: false },
@@ -68,11 +77,49 @@ const Store = {
     return this.data[dateStr] || [];
   },
 
-  addEntry(dateStr, text) {
+  // 当天已有照片总数（所有事项合计）
+  dayPhotoCount(dateStr) {
+    return this.getDay(dateStr).reduce((n, e) => n + (e.photos ? e.photos.length : 0), 0);
+  },
+
+  addEntry(dateStr, text, photos) {
     if (!this.data[dateStr]) this.data[dateStr] = [];
-    this.data[dateStr].push({ id: genId(), text: text });
+    const entry = { id: genId(), text: text };
+    const ps = sanitizePhotos(photos, DAY_PHOTO_MAX - this.dayPhotoCount(dateStr));
+    if (ps.length) entry.photos = ps;
+    this.data[dateStr].push(entry);
     this.save();
     this.bump();
+  },
+
+  // 更新某事项的照片（传剩余数组；与当天其他事项合计不超过上限）
+  updateEntryPhotos(dateStr, id, photos) {
+    const item = this.getDay(dateStr).find(e => e.id === id);
+    if (!item) return;
+    const others = this.getDay(dateStr)
+      .filter(e => e.id !== id)
+      .reduce((n, e) => n + (e.photos ? e.photos.length : 0), 0);
+    const ps = sanitizePhotos(photos, DAY_PHOTO_MAX - others);
+    if (ps.length) item.photos = ps;
+    else delete item.photos;
+    this.save();
+    this.bump();
+  },
+
+  // 防御性规范化：过滤非法/超限照片（云端拉回数据时调用，避免异常数据进 UI）
+  normalizePhotos() {
+    for (const ds of Object.keys(this.data)) {
+      const list = this.data[ds];
+      if (!Array.isArray(list)) continue;
+      let remain = DAY_PHOTO_MAX;
+      for (const e of list) {
+        if (!e || !Array.isArray(e.photos)) continue;
+        const ps = sanitizePhotos(e.photos, remain);
+        remain -= ps.length;
+        if (ps.length) e.photos = ps;
+        else delete e.photos;
+      }
+    }
   },
 
   updateEntry(dateStr, id, text) {
@@ -323,6 +370,7 @@ Cloud.register('notes', {
   read: () => ({ ver: Store.meta.ver, ts: Store.meta.ts, data: Store.data }),
   write: (data, ts, ver) => {
     Store.data = (data && typeof data === 'object') ? data : {};
+    Store.normalizePhotos(); // 云端数据防御：过滤非法/超限照片
     Store.meta = { ver: ver || Store.genVer(), ts: ts || 0, dirty: false };
     Store.save();
     localStorage.setItem(Store.META_KEY, JSON.stringify(Store.meta));

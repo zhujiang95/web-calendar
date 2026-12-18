@@ -19,7 +19,7 @@ PKGVAR = os.environ.get('TRIM_PKGVAR', '/var/apps/web-calendar/var')
 WWWDIR = os.environ.get('TRIM_WWW') or os.path.join(APPDEST, 'www')
 DATA_FILE = os.path.join(PKGVAR, 'data.json')
 PORT = int(os.environ.get('TRIM_SERVICE_PORT') or (sys.argv[1] if len(sys.argv) > 1 else 8080))
-MAX_BODY = 10 * 1024 * 1024  # 备份 JSON 上限 10MB
+MAX_BODY = 64 * 1024 * 1024  # 请求体上限 64MB（记事含照片 dataURL，整包同步体积较大）
 
 LOCK = threading.Lock()
 

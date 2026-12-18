@@ -1,10 +1,15 @@
 package com.zhujiang.webcalendar;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.ValueCallback;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -16,7 +21,10 @@ import java.io.IOException;
  */
 public class MainActivity extends Activity {
 
+    private static final int FILE_CHOOSER_REQ = 1001;
+
     private WebView webView;
+    private ValueCallback<Uri[]> filePathCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -28,7 +36,49 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true); // localStorage 必须开启，否则记录无法保存
         webView.addJavascriptInterface(new NativeBridge(), "AndroidBridge");
+        // 事项照片：<input type="file"> 需要原生文件选择器配合
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (filePathCallback != null) {
+                    filePathCallback.onReceiveValue(null);
+                }
+                filePathCallback = callback;
+                try {
+                    Intent intent = params.createIntent();
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); // 支持一次选多张
+                    startActivityForResult(intent, FILE_CHOOSER_REQ);
+                } catch (Exception e) {
+                    filePathCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
         webView.loadUrl("file:///android_asset/www/index.html");
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == FILE_CHOOSER_REQ && filePathCallback != null) {
+            Uri[] results = null;
+            if (resultCode == RESULT_OK && data != null) {
+                ClipData cd = data.getClipData();
+                if (cd != null) { // 多选
+                    results = new Uri[cd.getItemCount()];
+                    for (int i = 0; i < cd.getItemCount(); i++) {
+                        results[i] = cd.getItemAt(i).getUri();
+                    }
+                } else if (data.getData() != null) { // 单选
+                    results = new Uri[]{data.getData()};
+                }
+            }
+            filePathCallback.onReceiveValue(results);
+            filePathCallback = null;
+        } else {
+            super.onActivityResult(requestCode, resultCode, data);
+        }
     }
 
     @Override

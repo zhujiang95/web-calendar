@@ -235,6 +235,7 @@ Cloud.init();
 Period.init();
 Birthday.init();
 bindModalEvents();
+bindPhotoViewer();
 bindPeriodModal();
 bindBirthdayModal();
 bindSyncModal();

@@ -1,5 +1,5 @@
 appname=web-calendar
-version=1.2.3
+version=1.2.4
 display_name=年度计划日历
 desc=轻量 Web 年度计划日历：年/月/周视图、农历与法定节假日、经期预测、生日提醒、数据备份导出与年度视图 PDF 打印。纯本地运行，无需登录。
 platform=all
