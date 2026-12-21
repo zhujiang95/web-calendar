@@ -6,6 +6,7 @@
 # 同步协议（免疫设备时钟偏差）：
 #   每个分区（notes/period/birthday）由服务器分配单调递增 seq；
 #   客户端按 seq 判断新旧，POST 返回各分区新 seq。
+# 带 CORS 响应头与 OPTIONS 预检：APK 端（file:// 来源）配置服务器地址后可跨源访问。
 import json
 import os
 import sys
@@ -75,6 +76,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header('Cache-Control', 'no-cache')
+        # CORS：允许 APK（file:// 来源 origin=null）与局域网内跨源页面访问
+        self.send_header('Access-Control-Allow-Origin', '*')
         super().end_headers()
 
     def log_message(self, fmt, *args):
@@ -87,6 +90,15 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_OPTIONS(self):
+        # 预检请求：跨源 POST application/json 前浏览器/WebView 会先发 OPTIONS
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.send_header('Access-Control-Max-Age', '86400')
+        self.send_header('Content-Length', '0')
+        self.end_headers()
 
     def do_GET(self):
         if self.path.split('?')[0] == '/api/data':

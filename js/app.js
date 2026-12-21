@@ -30,7 +30,7 @@ function refresh() {
 function updateTitle() {
   const t = document.getElementById('viewTitle');
   if (state.view === 'year') {
-    t.textContent = `${state.year} 年度计划日历`;
+    t.textContent = `时光日历 ${state.year}`;
   } else if (state.view === 'month') {
     t.textContent = `${state.year}年${state.month}月`;
   } else {

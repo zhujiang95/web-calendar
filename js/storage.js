@@ -18,7 +18,9 @@ const Store = {
 
   init() {
     try {
-      this.data = JSON.parse(localStorage.getItem(this.KEY)) || {};
+      const saved = JSON.parse(localStorage.getItem(this.KEY));
+      // 结构防御：记事必须是日期键对象，数组等非法结构（旧格式脏数据）一律丢弃
+      this.data = (saved && typeof saved === 'object' && !Array.isArray(saved)) ? saved : {};
     } catch (e) {
       this.data = {};
     }
@@ -200,11 +202,11 @@ const Store = {
     if (parsed && parsed.sections && typeof parsed.sections === 'object') {
       if (parsed.sections.period && typeof parsed.sections.period === 'object') {
         Period.adopt(parsed.sections.period, Date.now());
-        Cloud.markDirty('period');
+        Cloud.markDirty('cal.period');
       }
       if (Array.isArray(parsed.sections.birthday)) {
         Birthday.adopt(parsed.sections.birthday, Date.now());
-        Cloud.markDirty('birthday');
+        Cloud.markDirty('cal.birthday');
       }
     }
     this.data = data;
@@ -223,20 +225,32 @@ const Store = {
 // 回退 localStorage，行为与旧版一致。
 const Cloud = {
   state: { on: false, last: {}, pushTimer: null },
-  SERVER_KEY: 'calendar-server-v1', // 服务器地址（localStorage 持久化），空 = 相对路径本机模式
+  SERVER_KEY: 'calendar-server-v1', // 独立运行时的服务器地址（localStorage 持久化），空 = 相对路径本机模式
   parts: {},      // 分区注册表：name -> { read, write, isDirty, setDirty, isEmpty }
   onChange: null, // 任一分区被远端更新后的回调（app.js 指向 refresh）
+
+  // 集成模式：被「小家庭」宿主加载时（../../js/host.js 提供 window.XJ），
+  // 服务器地址统一存宿主配置（xj_server），模块内不再单独配置；
+  // 独立运行（旧 APK / 独立 fpk 部署）时保持原 calendar-server-v1 不变。
+  expectApp() {
+    return window.XJ ? XJ.APP : 'web-calendar';
+  },
 
   // 服务器地址：APK/file:// 场景配置完整地址（如 http://192.168.31.5:8080）与网页端共享；
   // 留空时请求相对路径 /api/data（网页托管在 server.py 下的默认行为，保持不变）
   getServer() {
-    try { return (localStorage.getItem(this.SERVER_KEY) || '').trim(); } catch (e) { return ''; }
+    try {
+      const key = window.XJ ? XJ.SERVER_KEY : this.SERVER_KEY;
+      return (localStorage.getItem(key) || '').trim();
+    } catch (e) { return ''; }
   },
 
   setServer(addr) {
     addr = (addr || '').trim().replace(/\/+$/, '');
     if (addr && !/^https?:\/\//i.test(addr)) addr = 'http://' + addr;
-    try { localStorage.setItem(this.SERVER_KEY, addr); } catch (e) { /* 忽略 */ }
+    try {
+      localStorage.setItem(window.XJ ? XJ.SERVER_KEY : this.SERVER_KEY, addr);
+    } catch (e) { /* 忽略 */ }
     // 重置各分区已见版本，立即按新地址重新对账
     for (const name of Object.keys(this.parts)) this.state.last[name] = 0;
     this.poll();
@@ -252,7 +266,7 @@ const Cloud = {
     return fetch(this.api(), { cache: 'no-store' })
       .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(remote => {
-        if (remote.app && remote.app !== 'web-calendar') {
+        if (remote.app && remote.app !== this.expectApp()) {
           return { ok: false, err: '该地址是「' + remote.app + '」的数据服务，不能混用' };
         }
         this.state.on = true;
@@ -294,7 +308,7 @@ const Cloud = {
     fetch(this.api(), { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error('http ' + r.status))))
       .then(remote => {
-        if (remote.app && remote.app !== 'web-calendar') return; // 不是本应用的数据服务
+        if (remote.app && remote.app !== this.expectApp()) return; // 不是本应用的数据服务
         this.state.on = true;
         // 兼容旧版服务器数据：{ ver, ts, data }（无 seq，仅记事分区）
         const sections = remote.sections ||
@@ -344,7 +358,7 @@ const Cloud = {
     return fetch(this.api(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ app: 'web-calendar', sections: sections })
+      body: JSON.stringify({ app: this.expectApp(), sections: sections })
     }).then(r => {
       if (!r.ok) throw new Error('http ' + r.status);
       return r.json();
@@ -365,11 +379,14 @@ const Cloud = {
   }
 };
 
-// 记事分区注册（经期/生日分区在各自模块文件尾部注册）
-Cloud.register('notes', {
+// 记事分区注册（分区名带 cal. 前缀，与宿主小家庭服务器的命名空间约定一致；
+// 经期/生日分区在各自模块文件尾部注册）
+Cloud.register('cal.notes', {
   read: () => ({ ver: Store.meta.ver, ts: Store.meta.ts, data: Store.data }),
   write: (data, ts, ver) => {
-    Store.data = (data && typeof data === 'object') ? data : {};
+    // 结构防御：记事以日期字符串为键（非数组）；数组等非法结构直接丢弃，
+    // 防止旧格式脏数据进入后"新增写到数组非索引键、推送时被 stringify 丢弃"
+    Store.data = (data && typeof data === 'object' && !Array.isArray(data)) ? data : {};
     Store.normalizePhotos(); // 云端数据防御：过滤非法/超限照片
     Store.meta = { ver: ver || Store.genVer(), ts: ts || 0, dirty: false };
     Store.save();
@@ -380,7 +397,7 @@ Cloud.register('notes', {
     Store.meta.dirty = !!v;
     localStorage.setItem(Store.META_KEY, JSON.stringify(Store.meta));
   },
-  isEmpty: d => !d || Object.keys(d).length === 0
+  isEmpty: d => !d || Array.isArray(d) || Object.keys(d).length === 0
 });
 
 function genId() {

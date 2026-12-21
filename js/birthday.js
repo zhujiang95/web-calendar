@@ -149,8 +149,8 @@ const Birthday = {
   }
 };
 
-// 共享分区注册：生日列表（多端同一份，家人共用）
-Cloud.register('birthday', {
+// 共享分区注册：生日列表（多端同一份，家人共用）；cal. 前缀 = 小家庭服务器命名空间
+Cloud.register('cal.birthday', {
   read: () => ({ ver: Birthday.meta.ver, ts: Birthday.meta.ts, data: Birthday.list }),
   write: (data, ts) => Birthday.adopt(data, ts),
   isDirty: () => Birthday.meta.dirty === true,

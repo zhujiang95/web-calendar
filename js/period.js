@@ -77,8 +77,8 @@ const Period = {
   }
 };
 
-// 共享分区注册：经期设置（多端同一份，家人共用）
-Cloud.register('period', {
+// 共享分区注册：经期设置（多端同一份，家人共用）；cal. 前缀 = 小家庭服务器命名空间
+Cloud.register('cal.period', {
   read: () => ({ ver: Period.meta.ver, ts: Period.meta.ts, data: Period.settings }),
   write: (data, ts) => Period.adopt(data, ts),
   isDirty: () => Period.meta.dirty === true,

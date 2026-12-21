@@ -367,8 +367,21 @@ function bindSyncModal() {
   const mask = document.getElementById('syncMask');
   const ipt = document.getElementById('syncServer');
   const status = document.getElementById('syncStatus');
+  // 集成模式（小家庭宿主加载）：服务器地址由小家庭统一管理，隐藏配置区只读展示状态。
+  // 注意用 style.display 而非 hidden 属性——.form-row/.form-ops 的 CSS display:flex 会覆盖 hidden。
+  const hosted = !!window.XJ;
+  if (hosted) {
+    document.querySelectorAll('#syncMask .form-row, #syncMask .form-ops').forEach(el => { el.style.display = 'none'; });
+    document.querySelectorAll('#syncMask .form-tip:not(#syncStatus)').forEach(el => { el.style.display = 'none'; });
+  }
 
   const showStatus = () => {
+    if (hosted) {
+      status.textContent = Cloud.state.on
+        ? '数据由「小家庭」统一管理，当前已连接，正常同步中'
+        : '数据由「小家庭」统一管理（尚未连通，将在小家庭配置服务器后自动同步）';
+      return;
+    }
     if (Cloud.state.on) {
       // 同源托管（NAS 网页版地址留空走相对路径）也算已连接
       status.textContent = '当前：已连接 ' + (Cloud.getServer() ? Cloud.getServer() : '（同源数据服务）') + '，正常同步中';
@@ -389,21 +402,23 @@ function bindSyncModal() {
     if (e.target === mask) mask.hidden = true;
   });
 
-  document.getElementById('syncSave').addEventListener('click', () => {
-    Cloud.setServer(ipt.value);
-    mask.hidden = true;
-    refresh();
-    alert(Cloud.getServer()
-      ? '服务器地址已保存，开始与 ' + Cloud.getServer() + ' 同步。\n服务器较新的数据会覆盖本机，本机较新的修改会自动上传。'
-      : '已切换为本机模式，数据仅保存在此设备。');
-  });
-
-  document.getElementById('syncTest').addEventListener('click', () => {
-    status.textContent = '正在连接…';
-    Cloud.test().then(res => {
-      status.textContent = res.ok
-        ? ('✓ 连接成功' + (res.ts ? '，服务器已有数据' : '（服务器暂无数据）'))
-        : ('✕ 连接失败：' + res.err);
+  if (!hosted) {
+    document.getElementById('syncSave').addEventListener('click', () => {
+      Cloud.setServer(ipt.value);
+      mask.hidden = true;
+      refresh();
+      alert(Cloud.getServer()
+        ? '服务器地址已保存，开始与 ' + Cloud.getServer() + ' 同步。\n服务器较新的数据会覆盖本机，本机较新的修改会自动上传。'
+        : '已切换为本机模式，数据仅保存在此设备。');
     });
-  });
+
+    document.getElementById('syncTest').addEventListener('click', () => {
+      status.textContent = '正在连接…';
+      Cloud.test().then(res => {
+        status.textContent = res.ok
+          ? ('✓ 连接成功' + (res.ts ? '，服务器已有数据' : '（服务器暂无数据）'))
+          : ('✕ 连接失败：' + res.err);
+      });
+    });
+  }
 }

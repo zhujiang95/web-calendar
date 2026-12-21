@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>年度计划日历</title>
+  <title>时光日历</title>
   <link rel="stylesheet" href="css/style.css?v=20261218a">
 </head>
 <body>
   <header class="toolbar">
-    <h1 id="viewTitle">年度计划日历</h1>
+    <h1 id="viewTitle">时光日历</h1>
     <div class="toolbar-controls">
       <select id="yearSelect" title="选择年份"></select>
       <div class="view-switch" id="viewSwitch">
@@ -146,17 +146,19 @@
     </div>
   </div>
 
-  <script src="js/lib/lunar.js?v=20261218a"></script>
-  <script src="js/lib/html2canvas.min.js?v=20261218a"></script>
-  <script src="js/lib/jspdf.umd.min.js?v=20261218a"></script>
-  <script src="js/holiday-data.js?v=20261218a"></script>
-  <script src="js/storage.js?v=20261218a"></script>
-  <script src="js/period.js?v=20261218a"></script>
-  <script src="js/lunar.js?v=20261218a"></script>
-  <script src="js/view.js?v=20261218a"></script>
-  <script src="js/birthday.js?v=20261218a"></script>
-  <script src="js/modal.js?v=20261218a"></script>
-  <script src="js/pdf.js?v=20261218a"></script>
-  <script src="js/app.js?v=20261218a"></script>
+  <!-- 集成模式：被小家庭宿主加载时提供 window.XJ（统一服务器配置/应用名）；独立部署时 404 静默跳过 -->
+  <script src="../../js/host.js?v=1.0.0"></script>
+  <script src="js/lib/lunar.js?v=20261221a"></script>
+  <script src="js/lib/html2canvas.min.js?v=20261221a"></script>
+  <script src="js/lib/jspdf.umd.min.js?v=20261221a"></script>
+  <script src="js/holiday-data.js?v=20261221a"></script>
+  <script src="js/storage.js?v=20261221a"></script>
+  <script src="js/period.js?v=20261221a"></script>
+  <script src="js/lunar.js?v=20261221a"></script>
+  <script src="js/view.js?v=20261221a"></script>
+  <script src="js/birthday.js?v=20261221a"></script>
+  <script src="js/modal.js?v=20261221a"></script>
+  <script src="js/pdf.js?v=20261221a"></script>
+  <script src="js/app.js?v=20261221a"></script>
 </body>
 </html>
