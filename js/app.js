@@ -179,7 +179,7 @@ function bindEvents() {
 
   // 备份导出 / 导入 / 打印 PDF
   document.getElementById('exportBtn').addEventListener('click',
-    () => Store.export({ period: Period.settings, birthday: Birthday.list })); // 备份含全部共享数据
+    () => Store.export({ period: Period.settings, birthday: Birthday.list, anniversary: Anniversary.list })); // 备份含全部共享数据
   document.getElementById('printBtn').addEventListener('click', exportYearPdf);
   const fileInput = document.getElementById('importFile');
   document.getElementById('importBtn').addEventListener('click', () => fileInput.click());
@@ -234,6 +234,13 @@ Cloud.onChange = refresh; // 多端共享：服务器任一分区数据更新时
 Cloud.init();
 Period.init();
 Birthday.init();
+Anniversary.init();
+// 宿主小家庭环境（../../js/host.js 提供的 window.XJ）才显示「返回主页」按钮
+if (typeof window.XJ !== 'undefined') {
+  const homeBtn = document.getElementById('homeBtn');
+  homeBtn.style.display = '';
+  homeBtn.addEventListener('click', () => { location.href = '../../index.html'; });
+}
 bindModalEvents();
 bindPhotoViewer();
 bindPeriodModal();

@@ -521,6 +521,23 @@ button:hover { background: #f0ece0; }
   border-radius: 4px;
 }
 .form-ops { display: flex; gap: 8px; margin-top: 10px; }
+.modal-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.modal-tabs button {
+  flex: 1;
+  padding: 7px 0;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #f7f7f7;
+  color: #666;
+  cursor: pointer;
+}
+.modal-tabs button.on {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+  font-weight: 600;
+}
 .form-tip {
   font-size: 11px;
   line-height: 1.5;

@@ -282,26 +282,47 @@ function bindPeriodModal() {
   });
 }
 
-// ===== 生日管理弹窗 =====
+// ===== 生日/纪念日管理弹窗（双 tab） =====
 function bindBirthdayModal() {
   const mask = document.getElementById('birthdayMask');
   const nameIpt = document.getElementById('bdName');
   const solarIpt = document.getElementById('bdSolar');
   const monthSel = document.getElementById('bdLunarMonth');
   const daySel = document.getElementById('bdLunarDay');
+  const annivNameIpt = document.getElementById('annivName');
+  const annivSolarIpt = document.getElementById('annivSolar');
+  const annivMonthSel = document.getElementById('annivLunarMonth');
+  const annivDaySel = document.getElementById('annivLunarDay');
 
-  // 农历月/日下拉选项
-  monthSel.add(new Option('农历月', ''));
-  for (let m = 1; m <= 12; m++) {
-    monthSel.add(new Option(Birthday.lunarMonthName(m), m));
+  // 农历月/日下拉选项（生日、纪念日各自一组）
+  [[monthSel, daySel], [annivMonthSel, annivDaySel]].forEach(([ms, ds]) => {
+    ms.add(new Option('农历月', ''));
+    for (let m = 1; m <= 12; m++) {
+      ms.add(new Option(Birthday.lunarMonthName(m), m));
+    }
+    ds.add(new Option('农历日', ''));
+    for (let d = 1; d <= 30; d++) {
+      ds.add(new Option(Birthday.lunarDayName(d), d));
+    }
+  });
+
+  // tab 切换
+  const tabB = document.getElementById('tabBirthday');
+  const tabA = document.getElementById('tabAnniv');
+  const bodyB = document.getElementById('birthdayTab');
+  const bodyA = document.getElementById('annivTab');
+  function switchTab(showBirthday) {
+    tabB.classList.toggle('on', showBirthday);
+    tabA.classList.toggle('on', !showBirthday);
+    bodyB.hidden = !showBirthday;
+    bodyA.hidden = showBirthday;
   }
-  daySel.add(new Option('农历日', ''));
-  for (let d = 1; d <= 30; d++) {
-    daySel.add(new Option(Birthday.lunarDayName(d), d));
-  }
+  tabB.addEventListener('click', () => switchTab(true));
+  tabA.addEventListener('click', () => switchTab(false));
 
   document.getElementById('birthdayBtn').addEventListener('click', () => {
     renderBirthdayList();
+    renderAnniversaryList();
     mask.hidden = false;
   });
   document.getElementById('birthdayClose').addEventListener('click', () => { mask.hidden = true; });
@@ -339,6 +360,58 @@ function bindBirthdayModal() {
     renderBirthdayList();
     refresh();
   });
+
+  // ---- 纪念日 ----
+  document.getElementById('annivAddBtn').addEventListener('click', () => {
+    const name = annivNameIpt.value.trim();
+    if (!name) {
+      alert('请填写纪念日名称');
+      return;
+    }
+    const solar = annivSolarIpt.value ? annivSolarIpt.value.slice(5) : null; // 只取 MM-DD，每年循环
+    const lunar = annivMonthSel.value && annivDaySel.value
+      ? { m: Number(annivMonthSel.value), d: Number(annivDaySel.value) } : null;
+    if (!solar && !lunar) {
+      alert('阳历日期和农历日期至少填一项');
+      return;
+    }
+    Anniversary.add(name, solar, lunar);
+    annivNameIpt.value = '';
+    annivSolarIpt.value = '';
+    annivMonthSel.value = '';
+    annivDaySel.value = '';
+    renderAnniversaryList();
+    refresh();
+  });
+
+  document.getElementById('annivList').addEventListener('click', e => {
+    if (!e.target.classList.contains('b-del')) return;
+    const item = e.target.closest('.entry-item');
+    Anniversary.remove(item.dataset.id);
+    renderAnniversaryList();
+    refresh();
+  });
+}
+
+function renderAnniversaryList() {
+  const el = document.getElementById('annivList');
+  if (Anniversary.list.length === 0) {
+    el.innerHTML = '<div class="entry-none">还没有录入纪念日</div>';
+    return;
+  }
+  el.innerHTML = Anniversary.list.map(b => {
+    const parts = [];
+    if (b.solar) {
+      const [mm, dd] = b.solar.split('-');
+      parts.push(`阳历${Number(mm)}月${Number(dd)}日`);
+    }
+    if (b.lunar) {
+      parts.push(`农历${Birthday.lunarMonthName(b.lunar.m)}${Birthday.lunarDayName(b.lunar.d)}`);
+    }
+    return `<div class="entry-item" data-id="${b.id}">` +
+      `<span class="e-text">${escapeHtml(b.name)}（${parts.join(' / ')}）</span>` +
+      `<span class="e-ops"><button class="b-del" title="删除">✕</button></span></div>`;
+  }).join('');
 }
 
 function renderBirthdayList() {

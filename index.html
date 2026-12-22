@@ -10,6 +10,7 @@
   <header class="toolbar">
     <h1 id="viewTitle">时光日历</h1>
     <div class="toolbar-controls">
+      <button id="homeBtn" title="返回小家庭" style="display:none">⌂</button>
       <select id="yearSelect" title="选择年份"></select>
       <div class="view-switch" id="viewSwitch">
         <button data-view="year" class="active">年视图</button>
@@ -17,7 +18,7 @@
         <button data-view="week">周视图</button>
       </div>
       <button id="periodBtn" title="经期预测设置">经期设置</button>
-      <button id="birthdayBtn" title="生日管理">生日</button>
+      <button id="birthdayBtn" title="生日/纪念日管理">纪念·生日</button>
       <button id="prevBtn" title="上一个">←</button>
       <button id="todayBtn">今天</button>
       <button id="nextBtn" title="下一个">→</button>
@@ -65,31 +66,57 @@
     </div>
   </div>
 
-  <!-- 生日管理弹窗 -->
+  <!-- 生日/纪念日管理弹窗（双 tab） -->
   <div class="modal-mask" id="birthdayMask" hidden>
     <div class="modal">
       <div class="modal-head">
-        <h2>生日管理</h2>
+        <h2>生日 · 纪念日</h2>
         <button id="birthdayClose" title="关闭">✕</button>
       </div>
       <div class="modal-body">
-        <div id="birthdayList"></div>
-        <div class="form-row">
-          <label>姓名</label>
-          <input id="bdName" placeholder="寿星姓名">
+        <div class="modal-tabs">
+          <button id="tabBirthday" class="on">🎂 生日</button>
+          <button id="tabAnniv">❤️ 纪念日</button>
         </div>
-        <div class="form-row">
-          <label>阳历生日</label>
-          <input type="date" id="bdSolar">
+        <div id="birthdayTab">
+          <div id="birthdayList"></div>
+          <div class="form-row">
+            <label>姓名</label>
+            <input id="bdName" placeholder="寿星姓名">
+          </div>
+          <div class="form-row">
+            <label>阳历生日</label>
+            <input type="date" id="bdSolar">
+          </div>
+          <div class="form-row">
+            <label>农历生日</label>
+            <select id="bdLunarMonth"></select>
+            <select id="bdLunarDay"></select>
+          </div>
+          <div class="form-tip">阳历/农历至少填一项。每年生日当天日历右上角会显示 🎂 标记（鼠标悬停可见姓名）。</div>
+          <div class="form-ops">
+            <button id="birthdayAddBtn">添加</button>
+          </div>
         </div>
-        <div class="form-row">
-          <label>农历生日</label>
-          <select id="bdLunarMonth"></select>
-          <select id="bdLunarDay"></select>
-        </div>
-        <div class="form-tip">阳历/农历至少填一项。每年生日当天日历右上角会显示 🎂 标记（鼠标悬停可见姓名）。</div>
-        <div class="form-ops">
-          <button id="birthdayAddBtn">添加</button>
+        <div id="annivTab" hidden>
+          <div id="annivList"></div>
+          <div class="form-row">
+            <label>名称</label>
+            <input id="annivName" placeholder="如：结婚纪念日">
+          </div>
+          <div class="form-row">
+            <label>阳历日期</label>
+            <input type="date" id="annivSolar">
+          </div>
+          <div class="form-row">
+            <label>农历日期</label>
+            <select id="annivLunarMonth"></select>
+            <select id="annivLunarDay"></select>
+          </div>
+          <div class="form-tip">阳历/农历至少填一项。每年纪念日当天日历会自动添加 "❤️" 事项。</div>
+          <div class="form-ops">
+            <button id="annivAddBtn">添加</button>
+          </div>
         </div>
       </div>
     </div>
@@ -156,8 +183,9 @@
   <script src="js/period.js?v=20261221a"></script>
   <script src="js/lunar.js?v=20261221a"></script>
   <script src="js/view.js?v=20261221a"></script>
-  <script src="js/birthday.js?v=20261221a"></script>
-  <script src="js/modal.js?v=20261221a"></script>
+  <script src="js/birthday.js?v=20261222a"></script>
+  <script src="js/anniversary.js?v=20261222a"></script>
+  <script src="js/modal.js?v=20261222a"></script>
   <script src="js/pdf.js?v=20261221a"></script>
   <script src="js/app.js?v=20261221a"></script>
 </body>

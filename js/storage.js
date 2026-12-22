@@ -145,7 +145,7 @@ const Store = {
   // 导出备份。APK 内通过 AndroidBridge 直接写入应用目录 bak/ 文件夹；
   // 浏览器环境无文件系统权限，回退为浏览器下载。
   // 文件名：日期_版本号.json
-  // sections 可选：{ period, birthday }（app.js 传入），新版备份附带全部共享数据
+  // sections 可选：{ period, birthday, anniversary }（app.js 传入），新版备份附带全部共享数据
   export(sections) {
     const payload = {
       app: 'web-calendar',
@@ -207,6 +207,10 @@ const Store = {
       if (Array.isArray(parsed.sections.birthday)) {
         Birthday.adopt(parsed.sections.birthday, Date.now());
         Cloud.markDirty('cal.birthday');
+      }
+      if (Array.isArray(parsed.sections.anniversary)) {
+        Anniversary.adopt(parsed.sections.anniversary, Date.now());
+        Cloud.markDirty('cal.anniversary');
       }
     }
     this.data = data;
