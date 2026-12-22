@@ -1,11 +1,11 @@
 {
   ".url": {
-    "web-calendar.Application": {
-      "title": "年度计划日历",
+    "mini-family.Application": {
+      "title": "小家庭",
       "icon": "images/icon-{0}.png",
       "type": "url",
       "protocol": "http",
-      "port": "8080",
+      "port": "8090",
       "url": "/",
       "allUsers": true
     }

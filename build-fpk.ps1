@@ -1,22 +1,43 @@
-# web-calendar fpk build script (Feiniu fnOS app package)
+# mini-family fpk build script (Feiniu fnOS app package)
 # Usage: powershell -ExecutionPolicy Bypass -File build-fpk.ps1
 $ErrorActionPreference = 'Stop'
 
-$Root = Split-Path -Parent $MyInvocation.MyCommand.Path      # web-calendar/
+$Root = Split-Path -Parent $MyInvocation.MyCommand.Path      # mini-family/
 $FpkDir = Join-Path $Root 'fpk'
 $Dist = Join-Path $Root 'dist'
-$Fnpack = 'D:\dev\Codes\zhujiang.code\.tools\fnpack.exe'
+$WsRoot = Split-Path -Parent $Root                            # workspace root
+$Fnpack = Join-Path $WsRoot '.tools\fnpack.exe'
 
-# 1. Sync web assets into fpk/app/www (package source = current web code)
+# 1. Sync host web assets into fpk/app/www
 $Www = Join-Path $FpkDir 'app\www'
 if (Test-Path $Www) { Remove-Item $Www -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $Www | Out-Null
 Copy-Item (Join-Path $Root 'index.html') $Www -Force
-Copy-Item (Join-Path $Root 'css') "$Www\css" -Recurse -Force
-Copy-Item (Join-Path $Root 'js') "$Www\js" -Recurse -Force
-Write-Host "Web assets synced to fpk/app/www"
+foreach ($d in @('css', 'js')) {
+  $old = Join-Path $Www $d
+  if (Test-Path $old) { Remove-Item $old -Recurse -Force }
+  Copy-Item (Join-Path $Root $d) "$Www\$d" -Recurse -Force
+}
+$AssetsDir = Join-Path $Www 'assets'
+if (Test-Path $AssetsDir) { Remove-Item $AssetsDir -Recurse -Force }
+Copy-Item (Join-Path $Root 'assets') $AssetsDir -Recurse -Force
 
-# 2. Normalize cmd scripts to LF line endings (NAS bash rejects CRLF)
+# 2. Sync module sources from sibling projects (single source of truth)
+foreach ($m in @('time-calendar', 'family-tree', 'car-care', 'expiry-mgr', 'memo-todo')) {
+  $src = Join-Path $WsRoot $m
+  $dst = Join-Path $Www "modules\$m"
+  if (!(Test-Path $src)) { Write-Host "WARN: module source missing: $src"; continue }
+  if (Test-Path $dst) { Remove-Item $dst -Recurse -Force }
+  New-Item -ItemType Directory -Force -Path $dst | Out-Null
+  Copy-Item (Join-Path $src 'index.html') $dst -Force
+  foreach ($d in @('css', 'js')) {
+    $sd = Join-Path $src $d
+    if (Test-Path $sd) { Copy-Item $sd "$dst\$d" -Recurse -Force }
+  }
+}
+Write-Host "Web assets synced to fpk/app/www (host + modules)"
+
+# 3. Normalize cmd scripts to LF line endings (NAS bash rejects CRLF)
 Get-ChildItem (Join-Path $FpkDir 'cmd') -File | ForEach-Object {
   $bytes = [System.IO.File]::ReadAllBytes($_.FullName)
   $text = [System.Text.Encoding]::UTF8.GetString($bytes)
@@ -25,40 +46,29 @@ Get-ChildItem (Join-Path $FpkDir 'cmd') -File | ForEach-Object {
 }
 Write-Host "cmd scripts normalized to LF"
 
-# 3. Generate icons (icon-src.jpg -> 64/256 PNG)
-Add-Type -AssemblyName System.Drawing
-function New-Icon([int]$Size, [string]$OutPath) {
-  $src = [System.Drawing.Image]::FromFile((Join-Path $Root 'android\icon-src.jpg'))
-  $bmp = New-Object System.Drawing.Bitmap $Size, $Size
-  $g = [System.Drawing.Graphics]::FromImage($bmp)
-  $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-  $g.DrawImage($src, 0, 0, $Size, $Size)
-  $g.Dispose()
-  $src.Dispose()
-  $bmp.Save($OutPath, [System.Drawing.Imaging.ImageFormat]::Png)
-  $bmp.Dispose()
-}
+# 4. Generate icons (assets/logo/icon-64.png / icon-256.png -> fpk ICON.PNG / ICON_256.PNG)
+Copy-Item (Join-Path $Root 'assets\logo\icon-64.png') (Join-Path $FpkDir 'ICON.PNG') -Force
+Copy-Item (Join-Path $Root 'assets\logo\icon-256.png') (Join-Path $FpkDir 'ICON_256.PNG') -Force
 $ImgDir = Join-Path $FpkDir 'app\ui\images'
 New-Item -ItemType Directory -Force -Path $ImgDir | Out-Null
-New-Icon 64  (Join-Path $FpkDir 'ICON.PNG')
-New-Icon 256 (Join-Path $FpkDir 'ICON_256.PNG')
-New-Icon 64  (Join-Path $ImgDir 'icon-64.png')
-New-Icon 256 (Join-Path $ImgDir 'icon-256.png')
-Write-Host "Icons generated"
+Copy-Item (Join-Path $Root 'assets\logo\icon-64.png') (Join-Path $ImgDir 'icon-64.png') -Force
+Copy-Item (Join-Path $Root 'assets\logo\icon-256.png') (Join-Path $ImgDir 'icon-256.png') -Force
+Write-Host "Icons copied"
 
-# 4. Pack with fnpack (unsigned, for manual install on NAS)
+# 5. Pack with fnpack (unsigned, for manual install on NAS)
 Push-Location $Root
 & $Fnpack build --nosign -d $FpkDir
 Pop-Location
 if ($LASTEXITCODE -ne 0) { throw "fnpack build failed" }
 
-# 5. Locate produced fpk and move it into dist
+# 6. Locate produced fpk and move it into dist
 $Produced = Get-ChildItem $FpkDir -Filter *.fpk -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $Produced) { $Produced = Get-ChildItem $Root -Filter *.fpk | Sort-Object LastWriteTime -Descending | Select-Object -First 1 }
 if (-not $Produced) { throw "fpk not found after build" }
 
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
-$Target = Join-Path $Dist 'web-calendar_v1.2.5.fpk'
+$Ver = ((Get-Content (Join-Path $FpkDir 'manifest') | Where-Object { $_ -match '^version=(.+?)\s*$' }) -replace '^version=', '')
+$Target = Join-Path $Dist ('mini-family_v' + $Ver + '.fpk')
 Move-Item $Produced.FullName $Target -Force
 Write-Host "=== Build done ==="
 Get-Item $Target | Select-Object FullName, Length

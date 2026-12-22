@@ -1,3 +1,0 @@
-# NAS 侧 bash 脚本必须 LF
-fpk/cmd/* text eol=lf
-*.sh text eol=lf
