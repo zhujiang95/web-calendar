@@ -1,0 +1,162 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>年度计划日历</title>
+  <link rel="stylesheet" href="css/style.css?v=20261218a">
+</head>
+<body>
+  <header class="toolbar">
+    <h1 id="viewTitle">年度计划日历</h1>
+    <div class="toolbar-controls">
+      <select id="yearSelect" title="选择年份"></select>
+      <div class="view-switch" id="viewSwitch">
+        <button data-view="year" class="active">年视图</button>
+        <button data-view="month">月视图</button>
+        <button data-view="week">周视图</button>
+      </div>
+      <button id="periodBtn" title="经期预测设置">经期设置</button>
+      <button id="birthdayBtn" title="生日管理">生日</button>
+      <button id="prevBtn" title="上一个">←</button>
+      <button id="todayBtn">今天</button>
+      <button id="nextBtn" title="下一个">→</button>
+      <div class="zoom" id="zoomCtrl" title="年视图缩放">
+        <button id="zoomOut">－</button>
+        <select id="zoomPreset" title="缩放比例"></select>
+        <button id="zoomIn">＋</button>
+      </div>
+      <span class="toolbar-sep"></span>
+      <button id="exportBtn">导出备份</button>
+      <button id="importBtn">导入备份</button>
+      <button id="syncBtn" title="多端数据同步设置">同步</button>
+      <button id="printBtn" title="导出年度视图高清 PDF，用于打印">打印</button>
+      <input type="file" id="importFile" accept=".json" hidden>
+    </div>
+  </header>
+
+  <main id="main"></main>
+
+  <div id="dataVer" class="data-ver" title="当前数据版本（每次修改自动更新）"></div>
+
+  <!-- 照片放大查看 -->
+  <div class="photo-mask" id="photoMask" hidden>
+    <img id="photoBig" alt="照片放大查看">
+  </div>
+
+  <!-- 记录编辑弹窗 -->
+  <div class="modal-mask" id="modalMask" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="modalDate"></h2>
+        <button id="modalClose" title="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="yiJi" class="yi-ji"></div>
+        <div id="entryList"></div>
+        <div id="photoDraft" class="photo-draft" hidden></div>
+        <div class="entry-add">
+          <button id="entryPhotoBtn" title="添加照片（每天最多5张）">📷</button>
+          <input id="entryInput" placeholder="记录当天的事情，回车或点击添加">
+          <button id="entryAddBtn">添加</button>
+          <input type="file" id="entryPhotoFile" accept="image/*" multiple class="sr-file">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 生日管理弹窗 -->
+  <div class="modal-mask" id="birthdayMask" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h2>生日管理</h2>
+        <button id="birthdayClose" title="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="birthdayList"></div>
+        <div class="form-row">
+          <label>姓名</label>
+          <input id="bdName" placeholder="寿星姓名">
+        </div>
+        <div class="form-row">
+          <label>阳历生日</label>
+          <input type="date" id="bdSolar">
+        </div>
+        <div class="form-row">
+          <label>农历生日</label>
+          <select id="bdLunarMonth"></select>
+          <select id="bdLunarDay"></select>
+        </div>
+        <div class="form-tip">阳历/农历至少填一项。每年生日当天日历右上角会显示 🎂 标记（鼠标悬停可见姓名）。</div>
+        <div class="form-ops">
+          <button id="birthdayAddBtn">添加</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 经期设置弹窗 -->
+  <div class="modal-mask" id="periodMask" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h2>经期设置</h2>
+        <button id="periodClose" title="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <label>最近经期开始日期</label>
+          <input type="date" id="periodStart">
+        </div>
+        <div class="form-row">
+          <label>经期天数</label>
+          <input type="number" id="periodLen" min="1" max="10">
+        </div>
+        <div class="form-row">
+          <label>经期间隔天数</label>
+          <input type="number" id="periodGap" min="20" max="60">
+        </div>
+        <div class="form-tip">间隔天数 = 两次经期开始日的间隔（即月经周期）。角标含义：粉=经期 经、紫=排卵期 卵、蓝=卵泡期 泡、黄=黄体期 黄。</div>
+        <div class="form-ops">
+          <button id="periodSave">保存</button>
+          <button id="periodClear">停用预测</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 数据同步设置弹窗 -->
+  <div class="modal-mask" id="syncMask" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h2>数据同步</h2>
+        <button id="syncClose" title="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <label>服务器地址</label>
+          <input id="syncServer" placeholder="留空=本机模式；如 http://192.168.31.5:8080">
+        </div>
+        <div class="form-tip">填写部署了 server.py（fpk / Docker）的地址后，电脑浏览器、手机浏览器、APK 各端读写同一份数据，任一端修改其他端约 15 秒内自动同步。留空则数据仅保存在本设备（APK 端须配置此地址才能与网页端共享）。</div>
+        <div class="form-ops">
+          <button id="syncSave">保存</button>
+          <button id="syncTest">测试连接</button>
+        </div>
+        <div class="form-tip" id="syncStatus"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/lib/lunar.js?v=20261218a"></script>
+  <script src="js/lib/html2canvas.min.js?v=20261218a"></script>
+  <script src="js/lib/jspdf.umd.min.js?v=20261218a"></script>
+  <script src="js/holiday-data.js?v=20261218a"></script>
+  <script src="js/storage.js?v=20261218a"></script>
+  <script src="js/period.js?v=20261218a"></script>
+  <script src="js/lunar.js?v=20261218a"></script>
+  <script src="js/view.js?v=20261218a"></script>
+  <script src="js/birthday.js?v=20261218a"></script>
+  <script src="js/modal.js?v=20261218a"></script>
+  <script src="js/pdf.js?v=20261218a"></script>
+  <script src="js/app.js?v=20261218a"></script>
+</body>
+</html>

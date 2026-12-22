@@ -1,0 +1,529 @@
+/* ===== 年度计划日历 - 基础样式（Demo 先保证可用，后续迭代美化） ===== */
+:root {
+  --cell-w: 72px;      /* 年视图格子宽度 */
+  --border: #d8d2c4;
+  --ink: #3a3630;
+  --red: #d0503c;
+  --blue: #3c6fd0;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* 页面整体 flex 布局：工具栏固定，日历区占满剩余空间，
+   滚动条（横向+纵向）始终贴在视口底部/右侧，不用拉到页面最底 */
+html, body { height: 100%; }
+body {
+  display: flex;
+  flex-direction: column;
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  color: var(--ink);
+  background: #f5f2ea;
+  overflow: hidden;
+}
+
+button {
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--ink);
+  border-radius: 4px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+button:hover { background: #f0ece0; }
+
+/* ===== 顶部工具栏 ===== */
+.toolbar {
+  flex: none;
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: #fffdf7;
+  border-bottom: 2px solid var(--border);
+}
+.toolbar h1 { font-size: 18px; white-space: nowrap; }
+.toolbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#yearSelect {
+  font-size: 13px;
+  padding: 3px 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+}
+.view-switch { display: inline-flex; }
+.view-switch button { border-radius: 0; }
+.view-switch button:first-child { border-radius: 4px 0 0 4px; }
+.view-switch button:last-child { border-radius: 0 4px 4px 0; }
+.view-switch button.active {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+.zoom { display: inline-flex; align-items: center; gap: 4px; }
+#zoomPreset {
+  font-size: 12px;
+  padding: 3px 2px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+}
+.toolbar-sep { width: 1px; height: 18px; background: var(--border); }
+/* 数据版本号：固定在页面右下角 */
+.data-ver {
+  position: fixed;
+  right: 8px;
+  bottom: 6px;
+  font-size: 10px;
+  color: #c4bda9;
+  z-index: 50;
+  pointer-events: none;
+}
+
+/* ===== 手机/窄屏适配 ===== */
+@media (max-width: 600px) {
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .toolbar h1 { font-size: 15px; }
+  /* 控件收纳为一行横向滑动 */
+  .toolbar-controls {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .toolbar-controls::-webkit-scrollbar { display: none; }
+  .toolbar-controls button,
+  .toolbar-controls select {
+    flex: none;
+    white-space: nowrap;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+  #yearSelect { max-width: 150px; }
+  .toolbar-sep { display: none; }
+}
+
+/* ===== 年视图：12 行平铺 ===== */
+#main {
+  flex: 1;
+  overflow: auto; /* 滚动容器：横向滚动条贴视口底部 */
+  -webkit-overflow-scrolling: touch;
+}
+.year-view { padding: 10px; }
+
+.month-row {
+  display: flex;
+  align-items: stretch;
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  background: #fffdf7;
+}
+.month-head {
+  flex: 0 0 168px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  cursor: pointer;
+  background: var(--row-color);
+  border-right: 1px solid var(--border);
+  user-select: none;
+}
+.month-head:hover { filter: brightness(0.95); }
+.mh-left { flex: none; width: 52px; }
+.month-num { font-size: 30px; font-weight: bold; line-height: 1; }
+.month-en {
+  font-size: 8px;
+  font-weight: bold;
+  margin-top: 3px;
+  white-space: nowrap;
+}
+
+/* 迷你月历缩略图（仿纸历左块：周日开头，数字统一深色） */
+.mini-cal {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(7, 14px);
+}
+.mini-cal span {
+  width: 14px;
+  height: 14px;
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+  color: #45403a;
+}
+
+.month-cells {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.day-cell {
+  flex: 0 0 var(--cell-w);
+  min-height: 58px;
+  border-right: 1px solid var(--border);
+  background: #ffffff;
+  cursor: pointer;
+  padding: 2px 3px;
+  position: relative;
+  overflow: hidden; /* 防止超长内容撑破格子 */
+}
+.day-cell:last-child { border-right: none; }
+.day-cell.empty { background: #f7f4ec; cursor: default; }
+/* 周末高亮背景：周日浅红、周六浅蓝 */
+.day-cell.we-sun { background: #fdecec; }
+.day-cell.we-sat { background: #eaf1fc; }
+.day-cell:hover { outline: 2px solid var(--ink); outline-offset: -2px; z-index: 1; }
+
+.day-cell .d { font-size: 12px; font-weight: bold; }
+.day-cell .d.sun { color: var(--red); }
+.day-cell .d.sat { color: var(--blue); }
+
+.day-cell .note {
+  font-size: 10px;
+  line-height: 1.3;
+  color: #5a5348;
+  overflow: hidden;
+  word-break: break-all;
+}
+.day-cell .more { color: #999; font-size: 9px; }
+
+/* 农历行：节日/节气红字，普通农历日灰字 */
+.day-cell .lunar {
+  font-size: 10px;
+  line-height: 1.2;
+  color: #8b857a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.day-cell .lunar.fest { color: var(--red); }
+/* 右上角角标容器：从右向左自动排列（蛋糕最右） */
+.day-cell .badges {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 2px;
+  pointer-events: none;
+}
+.day-cell .badges i {
+  flex: none;
+  font-style: normal;
+  font-size: 10px;
+  border-radius: 50%;
+  width: 15px;
+  height: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+}
+.day-cell .rest { color: var(--red); border: 1px solid var(--red); }
+.day-cell .work { color: var(--blue); border: 1px solid var(--blue); }
+.day-cell .cake { font-size: 9px; border: none; background: none; }
+/* 经期阶段角标：经(粉) 卵(紫) 泡(蓝) 黄(黄) */
+.ph-jing { color: #e05a8a; border: 1px solid #e05a8a; }
+.ph-luan { color: #8e44c9; border: 1px solid #8e44c9; }
+.ph-pao  { color: var(--blue); border: 1px solid var(--blue); }
+.ph-huang { color: #c99400; border: 1px solid #c99400; }
+.week-phase {
+  display: inline-block;
+  margin-left: 3px;
+  font-size: 9px;
+  border-radius: 50%;
+  width: 13px;
+  height: 13px;
+  line-height: 11px;
+  text-align: center;
+  background: #fff;
+}
+
+/* ===== 月视图 ===== */
+.month-view { padding: 12px; }
+.week-header {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  background: var(--row-color);
+}
+.week-name {
+  padding: 6px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: bold;
+  border-right: 1px solid var(--border);
+}
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  border: 1px solid var(--border);
+  background: #fffdf7;
+}
+.month-grid .day-cell {
+  min-height: 84px;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+.month-grid .day-cell:nth-child(7n) { border-right: none; }
+
+/* ===== 周视图 ===== */
+.week-view {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  padding: 12px;
+}
+.week-col {
+  min-height: 300px;
+  border: 1px solid var(--border);
+  background: #fffdf7;
+  cursor: pointer;
+}
+.week-col.today { outline: 2px solid var(--red); outline-offset: -2px; }
+.week-col-head {
+  padding: 6px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: bold;
+  border-bottom: 1px solid var(--border);
+  background: #f0ece0;
+}
+.week-col.today .week-col-head { background: var(--red); color: #fff; }
+.week-lunar { font-size: 11px; font-weight: normal; color: #8b857a; }
+.week-lunar.fest { color: var(--red); font-weight: bold; }
+.week-badge {
+  display: inline-block;
+  margin-left: 3px;
+  font-size: 9px;
+  border-radius: 50%;
+  width: 13px;
+  height: 13px;
+  line-height: 11px;
+  text-align: center;
+}
+.wb-rest { color: var(--red); border: 1px solid var(--red); }
+.wb-work { color: var(--blue); border: 1px solid var(--blue); }
+.week-cake { font-size: 10px; margin-left: 3px; }
+.week-col-body { padding: 6px; }
+.week-entry {
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 4px;
+  margin-bottom: 4px;
+  background: #f5efdd;
+  border-radius: 3px;
+  word-break: break-all;
+}
+.week-empty { font-size: 12px; color: #bbb; text-align: center; margin-top: 12px; }
+
+/* ===== 弹窗 ===== */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* hidden 属性必须显式生效，否则 display:flex 会覆盖默认隐藏 */
+.modal-mask[hidden] { display: none; }
+.modal {
+  width: 420px;
+  max-width: 92vw;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  background: #fffdf7;
+  border-radius: 8px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+}
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.modal-head h2 { font-size: 16px; }
+.modal-body { padding: 12px 16px; overflow-y: auto; }
+
+.entry-none { font-size: 13px; color: #999; padding: 8px 0; }
+.entry-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  background: #f5efdd;
+  border-radius: 4px;
+}
+.e-text { flex: 1; font-size: 13px; line-height: 1.5; word-break: break-all; }
+.e-idx { flex: none; font-size: 13px; line-height: 1.5; color: #b0a893; font-weight: bold; min-width: 18px; }
+
+/* ===== 黄历宜/忌（横排两行） ===== */
+.yi-ji {
+  padding: 2px 6px 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px dashed var(--border);
+}
+.yj-col { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+.yj-col:last-child { margin-bottom: 0; }
+.yj-tag {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid;
+  font-size: 13px;
+  line-height: 22px;
+  text-align: center;
+}
+.yj-tag.yi { color: #b07a3c; border-color: #b07a3c; }
+.yj-tag.ji { color: #3a3630; border-color: #3a3630; }
+.yj-list { flex: 1; font-size: 14px; line-height: 1.7; word-break: break-all; }
+.yj-list.yi-txt { color: #b07a3c; }
+.yj-list.ji-txt { color: #3a3630; }
+.e-ops { display: flex; gap: 4px; flex: none; }
+.e-ops button { padding: 0 6px; font-size: 12px; }
+.e-input {
+  width: 100%;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 2px 4px;
+}
+
+.entry-add {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.entry-add input {
+  flex: 1;
+  font-size: 13px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+#entryPhotoBtn { flex: none; font-size: 15px; padding: 0 10px; }
+/* file input 移出屏幕（保留可访问性与快照可见性，勿用 display:none） */
+.sr-file {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 10px;
+  height: 10px;
+}
+
+/* ===== 事项照片（参考 mini-family：压缩 dataURL 随数据存储） ===== */
+.entry-item { flex-wrap: wrap; }
+.e-photos,
+.photo-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.e-photos {
+  width: 100%;
+  padding: 2px 0 2px 26px;
+}
+.photo-draft { padding: 8px 2px 0; }
+.p-thumb {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  flex: none;
+}
+.p-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+  cursor: zoom-in;
+  display: block;
+}
+.p-del {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  font-size: 11px;
+  line-height: 18px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+}
+.p-del:hover { background: #c0392b; }
+.p-count { font-size: 12px; color: #999; }
+
+/* 照片放大查看（全屏浮层，点击任意处关闭；hidden 属性优先于 display:flex） */
+.photo-mask[hidden],
+.photo-draft[hidden] {
+  display: none;
+}
+.photo-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.82);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-out;
+}
+.photo-mask img {
+  max-width: 92vw;
+  max-height: 92vh;
+  border-radius: 4px;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+}
+
+/* ===== 经期设置弹窗表单 ===== */
+.form-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.form-row label {
+  flex: 0 0 110px;
+  font-size: 13px;
+  color: #5a5348;
+}
+.form-row input {
+  flex: 1;
+  font-size: 13px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.form-ops { display: flex; gap: 8px; margin-top: 10px; }
+.form-tip {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #999;
+  margin-top: 4px;
+}

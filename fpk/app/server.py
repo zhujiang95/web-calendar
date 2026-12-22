@@ -1,117 +1,54 @@
 #!/usr/bin/env python3
-# 小家庭 数据中心服务端：静态托管（主页+模块页）+ 统一 seq 分区数据接口 + 存量迁移 + 天气代理。
+# 年度计划日历 服务端：静态文件托管 + /api/data 共享数据接口。
+# 日历数据统一落盘在应用数据目录 var/data.json，浏览器/手机各端读写同一份，
+# 解决 localStorage 按"设备+浏览器"隔离导致的数据不同步问题。
 #
-# 数据统一落盘 var/data.json：{app:'mini-family', sections:{<分区名>:{seq,ts,ver,data}}}
-# 分区命名约定：cal.*（时光日历）/ tree.*（小家族）/ 后续 <前缀>.*。
-# 手机 APK（file:// 来源）经 CORS 头跨源访问；网页端同源直连。
-#
-# 迁移（POST /api/migrate，手动/安装后触发，幂等）：
-#   NAS 本机互拉 127.0.0.1:8080（web-calendar）→ 分区加前缀 cal.
-#                127.0.0.1:8093（minifamily） → 分区加前缀 tree.
-#   已存在（seq>0）的分区跳过；沿用远端 seq，保证客户端 seq 语义连续。
-#
-# 天气（GET /api/weather?lat=&lon=）：Open-Meteo 代理 + 30 分钟缓存，
-#   返回 {ok, code, temp, tmax, tmin}，中文现象文案由客户端映射。
+# 同步协议（免疫设备时钟偏差）：
+#   每个分区（notes/period/birthday）由服务器分配单调递增 seq；
+#   客户端按 seq 判断新旧，POST 返回各分区新 seq。
+# 带 CORS 响应头与 OPTIONS 预检：APK 端（file:// 来源）配置服务器地址后可跨源访问。
 import json
 import os
-import shutil
 import sys
 import threading
 import time
-import urllib.request
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
-APPDEST = os.environ.get('TRIM_APPDEST', '/var/apps/mini-family')
-# ⚠️ 实测飞牛注入的 TRIM_APPDEST 是安装根（如 /vol1/@appcenter/mini-family），不带 target 层
-PKGVAR = os.environ.get('TRIM_PKGVAR', '/var/apps/mini-family/var')
+APPDEST = os.environ.get('TRIM_APPDEST', '/var/apps/web-calendar/target')
+PKGVAR = os.environ.get('TRIM_PKGVAR', '/var/apps/web-calendar/var')
+# 网页目录：优先 TRIM_WWW（Docker 部署用），默认 fpk 安装后的 target/www
 WWWDIR = os.environ.get('TRIM_WWW') or os.path.join(APPDEST, 'www')
-PORT = int(os.environ.get('TRIM_SERVICE_PORT') or (sys.argv[1] if len(sys.argv) > 1 else 8090))
-MAX_BODY = 64 * 1024 * 1024  # 请求体上限 64MB（小家族含照片 dataURL，整包同步体积较大）
-APP = 'mini-family'
-
-
-def _ensure_dir(path):
-    # 目录可创建且可读写返回 True（试写探针文件验证真实权限）
-    try:
-        os.makedirs(path, exist_ok=True)
-        probe = os.path.join(path, '.probe')
-        with open(probe, 'w') as f:
-            f.write('ok')
-        os.remove(probe)
-        return True
-    except Exception:
-        return False
-
-
-# 数据目录：优先 TRIM_PKGVAR（/volN/@appdata/<app>）——实测飞牛文件管理器「应用文件」区
-# 显示的就是 @appdata 目录（data-share 声明让它出现在列表里），数据放这里用户可直接备份；
-# 不可写时回落安装目录 shares/mini-family，保证服务永远能启动。
-SHARE_DIR = os.path.join(APPDEST, 'shares', 'mini-family')
-if _ensure_dir(PKGVAR):
-    DATA_ROOT = PKGVAR
-    DATA_FALLBACK = False
-else:
-    DATA_ROOT = SHARE_DIR
-    _ensure_dir(DATA_ROOT)
-    DATA_FALLBACK = True
-DATA_FILE = os.path.join(DATA_ROOT, 'data.json')
-# 历史数据路径（v1.1.7 的 shares 与更早的硬编码系统路径）；
-# 启动时发现旧路径有 data.json 而新位置没有则自动搬迁（幂等）。
-MIGRATE_FILES = [
-    os.path.join(SHARE_DIR, 'data.json'),
-    '/var/apps/mini-family/var/data.json',
-]
-
-
-def migrate_legacy_data():
-    # 新位置已有数据则不动；否则把找到的第一个旧文件搬过来
-    if os.path.exists(DATA_FILE):
-        return None
-    os.makedirs(DATA_ROOT, exist_ok=True)
-    seen = set()
-    for src in MIGRATE_FILES:
-        key = os.path.abspath(src)
-        if key == os.path.abspath(DATA_FILE) or key in seen:
-            continue
-        seen.add(key)
-        if os.path.exists(src):
-            try:
-                shutil.move(src, DATA_FILE)
-                print('migrated legacy data %s -> %s' % (src, DATA_FILE), flush=True)
-                return src
-            except Exception as e:
-                print('legacy migrate failed: %s' % e, flush=True)
-    return None
+DATA_FILE = os.path.join(PKGVAR, 'data.json')
+PORT = int(os.environ.get('TRIM_SERVICE_PORT') or (sys.argv[1] if len(sys.argv) > 1 else 8080))
+MAX_BODY = 64 * 1024 * 1024  # 请求体上限 64MB（记事含照片 dataURL，整包同步体积较大）
 
 LOCK = threading.Lock()
-WEATHER_LOCK = threading.Lock()
-WEATHER_CACHE = {}   # (lat, lon) -> (ts_ms, payload)
-WEATHER_TTL = 30 * 60 * 1000
-
-# 迁移源：NAS 本机旧应用（host, port, expect_app, 分区前缀）
-MIGRATE_SOURCES = [
-    ('127.0.0.1', 8080, 'web-calendar', 'cal.'),
-    ('127.0.0.1', 8093, 'minifamily', 'tree.'),
-]
 
 
 def normalize(state):
-    # 兼容可能的历史格式：{sections:{name:{seq,ts,ver,data}}} → 校验后返回
+    # 兼容旧数据文件：{data} 或 {sections:{ts,data}} → 统一为 {sections:{name:{seq,ts,ver,data}}}
     if not isinstance(state, dict):
         return None
     secs = {}
     if isinstance(state.get('sections'), dict):
         for name, s in state['sections'].items():
             if isinstance(s, dict) and 'data' in s:
-                secs[str(name)] = {
+                secs[name] = {
                     'seq': int(s.get('seq') or 1),
                     'ts': int(s.get('ts') or 0),
                     'ver': str(s.get('ver') or ''),
                     'data': s.get('data')
                 }
+    elif isinstance(state.get('data'), dict):
+        secs['notes'] = {
+            'seq': 1,
+            'ts': int(state.get('ts') or 0),
+            'ver': str(state.get('ver') or ''),
+            'data': state['data']
+        }
     if not secs:
         return None
-    return {'app': APP, 'sections': secs}
+    return {'app': 'web-calendar', 'sections': secs}
 
 
 def load_state():
@@ -122,82 +59,15 @@ def load_state():
             return state
     except Exception:
         pass
-    return {'app': APP, 'sections': {}}
+    return {'app': 'web-calendar', 'sections': {}}
 
 
 def save_state(state):
-    os.makedirs(DATA_ROOT, exist_ok=True)
+    os.makedirs(PKGVAR, exist_ok=True)
     tmp = DATA_FILE + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(state, f, ensure_ascii=False)
     os.replace(tmp, DATA_FILE)  # 原子替换，避免写一半被读到
-
-
-def fetch_remote_sections(url, expect_app):
-    with urllib.request.urlopen(url, timeout=5) as r:
-        st = json.loads(r.read().decode('utf-8'))
-    app = st.get('app')
-    if app != expect_app:
-        raise ValueError('remote app is %r, expect %r' % (app, expect_app))
-    secs = st.get('sections')
-    return secs if isinstance(secs, dict) else {}
-
-
-def do_migrate():
-    migrated, skipped, errors = {}, [], []
-    with LOCK:
-        state = load_state()
-        for host, port, expect_app, prefix in MIGRATE_SOURCES:
-            try:
-                remote = fetch_remote_sections('http://%s:%d/api/data' % (host, port), expect_app)
-            except Exception as e:
-                errors.append({'source': '%s:%d' % (host, port), 'err': str(e)})
-                continue
-            for name, s in remote.items():
-                if not isinstance(s, dict) or 'data' not in s:
-                    continue
-                target = prefix + str(name)
-                prev = state['sections'].get(target)
-                if prev and int(prev.get('seq') or 0) > 0:
-                    skipped.append(target)  # 幂等：已有数据不覆盖
-                    continue
-                seq = int(s.get('seq') or 1)
-                state['sections'][target] = {
-                    'seq': seq,  # 沿用远端 seq，客户端 seq 语义连续
-                    'ts': int(s.get('ts') or 0),
-                    'ver': str(s.get('ver') or ''),
-                    'data': s.get('data')
-                }
-                migrated[target] = seq
-        if migrated:
-            save_state(state)
-    return {'ok': True, 'migrated': migrated, 'skipped': skipped, 'errors': errors}
-
-
-def fetch_weather(lat, lon):
-    key = (lat, lon)
-    now = int(time.time() * 1000)
-    with WEATHER_LOCK:
-        hit = WEATHER_CACHE.get(key)
-        if hit and now - hit[0] < WEATHER_TTL:
-            return hit[1]
-    url = ('https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s'
-           '&current_weather=true&daily=temperature_2m_max,temperature_2m_min'
-           '&timezone=auto&forecast_days=1') % (lat, lon)
-    with urllib.request.urlopen(url, timeout=10) as r:
-        d = json.loads(r.read().decode('utf-8'))
-    cw = d.get('current_weather') or {}
-    daily = d.get('daily') or {}
-    payload = {
-        'ok': bool(cw),
-        'code': cw.get('weathercode'),
-        'temp': cw.get('temperature'),
-        'tmax': (daily.get('temperature_2m_max') or [None])[0],
-        'tmin': (daily.get('temperature_2m_min') or [None])[0]
-    }
-    with WEATHER_LOCK:
-        WEATHER_CACHE[key] = (now, payload)
-    return payload
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -230,62 +100,30 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Content-Length', '0')
         self.end_headers()
 
-    def read_body(self):
-        length = int(self.headers.get('Content-Length') or 0)
-        if length <= 0 or length > MAX_BODY:
-            return None
-        return self.rfile.read(length)
-
     def do_GET(self):
-        path = self.path.split('?')[0]
-        if path == '/api/data':
+        if self.path.split('?')[0] == '/api/data':
             with LOCK:
                 state = load_state()
             return self.send_json(200, state)
-        if path == '/api/debug':
-            # 诊断数据落盘位置（应用文件区找不到 mini-family 目录时核对用）
-            with LOCK:
-                secs = load_state().get('sections') or {}
-            return self.send_json(200, {
-                'ok': True, 'app': APP, 'port': PORT,
-                'trim_pkgvar': os.environ.get('TRIM_PKGVAR'),
-                'trim_appdest': os.environ.get('TRIM_APPDEST'),
-                'share_dir': SHARE_DIR, 'share_usable': not DATA_FALLBACK,
-                'data_root': DATA_ROOT, 'data_file': DATA_FILE,
-                'data_exists': os.path.exists(DATA_FILE),
-                'data_size': os.path.getsize(DATA_FILE) if os.path.exists(DATA_FILE) else 0,
-                'migrate_sources': [s for s in MIGRATE_FILES if os.path.exists(s)],
-                'sections': len(secs),
-            })
-        if path == '/api/weather':
-            from urllib.parse import urlparse, parse_qs
-            qs = parse_qs(urlparse(self.path).query)
-            try:
-                lat = float(qs.get('lat', [''])[0])
-                lon = float(qs.get('lon', [''])[0])
-            except (ValueError, IndexError):
-                return self.send_json(400, {'ok': False, 'err': 'bad lat/lon'})
-            try:
-                return self.send_json(200, fetch_weather(lat, lon))
-            except Exception as e:
-                return self.send_json(502, {'ok': False, 'err': str(e)})
         return super().do_GET()
 
     def do_POST(self):
-        path = self.path.split('?')[0]
-        if path == '/api/migrate':
-            return self.send_json(200, do_migrate())
-        if path != '/api/data':
+        if self.path.split('?')[0] != '/api/data':
             self.send_error(404)
             return
-        raw = self.read_body()
-        if raw is None:
+        length = int(self.headers.get('Content-Length') or 0)
+        if length <= 0 or length > MAX_BODY:
             return self.send_json(400, {'ok': False, 'err': 'bad body size'})
+        raw = self.rfile.read(length)
         try:
             payload = json.loads(raw.decode('utf-8'))
             sections = payload.get('sections')
             if not isinstance(sections, dict):
-                raise ValueError('sections must be an object')
+                # 兼容旧客户端：{data} 视为 notes 分区
+                if isinstance(payload.get('data'), dict):
+                    sections = {'notes': {'ver': payload.get('ver'), 'data': payload['data']}}
+                else:
+                    raise ValueError('sections must be an object')
             clean = {}
             for name, s in sections.items():
                 if isinstance(s, dict) and 'data' in s:
@@ -313,7 +151,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    migrate_legacy_data()
+    os.makedirs(PKGVAR, exist_ok=True)
     httpd = ThreadingHTTPServer(('0.0.0.0', PORT), Handler)
     print('serving %s on port %d, data file: %s' % (WWWDIR, PORT, DATA_FILE), flush=True)
     httpd.serve_forever()
