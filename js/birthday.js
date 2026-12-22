@@ -158,5 +158,6 @@ Cloud.register('cal.birthday', {
     Birthday.meta.dirty = !!v;
     localStorage.setItem(Birthday.META_KEY, JSON.stringify(Birthday.meta));
   },
-  isEmpty: d => !Array.isArray(d) || d.length === 0
+  isEmpty: d => !Array.isArray(d) || d.length === 0,
+  merge: remote => Cloud.unionById(Birthday.list, remote) // 冲突时按 id 并集，见 storage.js poll
 });

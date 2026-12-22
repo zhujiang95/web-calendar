@@ -126,5 +126,6 @@ Cloud.register('cal.anniversary', {
     Anniversary.meta.dirty = !!v;
     localStorage.setItem(Anniversary.META_KEY, JSON.stringify(Anniversary.meta));
   },
-  isEmpty: d => !Array.isArray(d) || d.length === 0
+  isEmpty: d => !Array.isArray(d) || d.length === 0,
+  merge: remote => Cloud.unionById(Anniversary.list, remote) // 冲突时按 id 并集，见 storage.js poll
 });
