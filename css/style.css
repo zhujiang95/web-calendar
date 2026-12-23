@@ -79,17 +79,13 @@ button:hover { background: #f0ece0; }
   color: var(--ink);
 }
 .toolbar-sep { width: 1px; height: 18px; background: var(--border); }
-/* 返回主页按钮：宿主模式显示，⌂ 图标加大突出 */
-#homeBtn .hb-ico {
-  font-size: 18px;
-  font-weight: 700;
+/* 返回主页按钮：宿主模式显示，纯 ⌂ 图标与其他模块一致 */
+#homeBtn {
+  font-size: 19px;
   line-height: 1;
-  vertical-align: -2px;
-  margin-right: 2px;
-  color: var(--red);
 }
 @media (max-width: 600px) {
-  #homeBtn .hb-ico { font-size: 17px; vertical-align: -1px; }
+  #homeBtn { font-size: 17px; }
 }
 /* 数据版本号：固定在页面右下角 */
 .data-ver {
